@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>InstaClone 2025</title>
+    <style>
+        :root { --primary: #e1306c; --bg-light: #fafafa; --text-light: #000; --bg-dark: #000; --text-dark: #fff; }
+        body { margin:0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg-light); color: var(--text-light); transition: all 0.3s; }
+        body.dark { background: var(--bg-dark); color: var(--text-dark); }
+        header { position:fixed; top:0; width:100%; background:var(--bg-light); border-bottom:1px solid #dbdbdb; padding:10px; display:flex; justify-content:space-between; align-items:center; z-index:10; }
+        body.dark header { background:var(--bg-dark); border-color:#262626; }
+        #logo { font-size:24px; font-weight:bold; background:linear-gradient(45deg,#f09433,#e6683c,#dc2743,#cc2366,#bc1888); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+        main { margin-top:60px; margin-bottom:60px; max-width:935px; margin-left:auto; margin-right:auto; padding:20px; }
+        .post { background:#fff; margin-bottom:30px; border-radius:8px; overflow:hidden; border:1px solid #dbdbdb; }
+        body.dark .post { background:#1e1e1e; border-color:#262626; }
+        .post-header { padding:10px; display:flex; align-items:center; }
+        .post-header img { width:40px; height:40px; border-radius:50%; margin-left:10px; }
+        .post-img img { width:100%; }
+        .actions { padding:10px; display:flex; gap:15px; font-size:24px; }
+        .like-btn.liked { color:#ed4956; }
+        .comments-section { padding:0 10px 10px; }
+        .comment { display:flex; align-items:center; margin:5px 0; }
+        .comment img { width:24px; height:24px; border-radius:50%; margin-left:8px; }
+        #bottom-nav { position:fixed; bottom:0; width:100%; background:var(--bg-light); border-top:1px solid #dbdbdb; display:flex; justify-content:space-around; padding:10px 0; z-index:10; }
+        body.dark #bottom-nav { background:var(--bg-dark); border-color:#262626; }
+        .nav-item { font-size:28px; cursor:pointer; }
+        .nav-item.active { color:var(--primary); }
+        #profile-page { display:none; text-align:center; }
+        #profile-header img { width:150px; height:150px; border-radius:50%; margin:20px 0; }
+        #profile-stats { display:flex; justify-content:center; gap:40px; margin:20px 0; }
+        #profile-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; }
+        #profile-grid img { width:100%; aspect-ratio:1/1; object-fit:cover; }
+        #upload-input { display:none; }
+    </style>
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-storage-compat.js"></script>
+</head>
+<body class="light">
+    <header>
+        <div id="logo">InstaClone</div>
+        <button onclick="toggleTheme()">🌙</button>
+    </header>
+
+    <main>
+        <div id="feed-page">
+            <div id="feed"></div>
+        </div>
+        <div id="profile-page">
+            <div id="profile-header">
+                <img id="profile-photo" src="">
+                <h2 id="profile-name"></h2>
+                <p id="profile-bio">أضف نبذة عن نفسك...</p>
+                <button onclick="editProfile()">تعديل الملف الشخصي</button>
+            </div>
+            <div id="profile-stats">
+                <div><strong id="posts-count">0</strong><br>منشورات</div>
+                <div><strong>0</strong><br>متابعين</div>
+                <div><strong>0</strong><br>يتابع</div>
+            </div>
+            <div id="profile-grid"></div>
+        </div>
+    </main>
+
+    <nav id="bottom-nav">
+        <div class="nav-item active" id="home-tab">🏠</div>
+        <div class="nav-item">🔍</div>
+        <div class="nav-item" onclick="document.getElementById('upload-input').click()">➕</div>
+        <div class="nav-item">🎬</div>
+        <div class="nav-item" id="profile-tab">👤</div>
+    </nav>
+
+    <input type="file" id="upload-input" accept="image/*" />
+
+    <script>
+        // استبدل بـ config الخاص بك
+        const firebaseConfig = { /* const firebaseConfig = { apiKey: "AIzaSyB0jpGzs56Ch4jskX0C5rW2HdFJrD8bhNE", authDomain: "instaclone-2025-95581.firebaseapp.com", databaseURL: "https://instaclone-2025-95581-default-rtdb.asia-southeast1.firebasedatabase.app", projectId: "instaclone-2025-95581", storageBucket: "instaclone-2025-95581.firebasestorage.app", messagingSenderId: "93004731536", appId: "1:93004731536:web:9d151ba735ec294dadf415", measurementId: "G-5DKQ097VFC" }; */ };
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.database();
+        const storage = firebase.storage();
+
+        let currentUser = null;
+        let currentView = 'feed';
+
+        const provider = new firebase.auth.GoogleAuthProvider();
+
+        auth.onAuthStateChanged(user => {
+            if (user) {
+                currentUser = user;
+                document.getElementById('profile-photo').src = user.photoURL || 'https://via.placeholder.com/150';
+                document.getElementById('profile-name').textContent = user.displayName;
+                loadAllPosts();
+                loadUserPosts();
+            } else {
+                auth.signInWithPopup(provider);
+            }
+        });
+
+        document.getElementById('home-tab').onclick = () => switchView('feed');
+        document.getElementById('profile-tab').onclick = () => switchView('profile');
+
+        function switchView(view) {
+            currentView = view;
+            document.getElementById('feed-page').style.display = view === 'feed' ? 'block' : 'none';
+            document.getElementById('profile-page').style.display = view === 'profile' ? 'block' : 'none';
+            document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+            if (view === 'feed') document.getElementById('home-tab').classList.add('active');
+            else document.getElementById('profile-tab').classList.add('active');
+        }
+
+        document.getElementById('upload-input').onchange = e => {
+            const file = e.target.files[0];
+            if (file && currentUser) {
+                const caption = prompt('أضف وصف (اختياري):') || '';
+                const ref = storage.ref(`posts/${Date.now()}_${file.name}`);
+                ref.put(file).then(snap => snap.ref.getDownloadURL().then(url => {
+                    db.ref('posts').push({
+                        uid: currentUser.uid,
+                        name: currentUser.displayName,
+                        photo: currentUser.photoURL,
+                        imageUrl: url,
+                        caption,
+                        likes: {},
+                        comments: {},
+                        timestamp: Date.now()
+                    });
+                }));
+            }
+        };
+
+        function loadAllPosts() {
+            db.ref('posts').orderByChild('timestamp').on('child_added', snap => renderPost(snap.val(), snap.key, 'feed'));
+        }
+
+        function loadUserPosts() {
+            db.ref('posts').orderByChild('uid').equalTo(currentUser.uid).on('child_added', snap => {
+                renderPost(snap.val(), snap.key, 'profile-grid');
+                document.getElementById('posts-count').textContent = document.querySelectorAll('#profile-grid img').length;
+            });
+        }
+
+        function renderPost(post, id, target) {
+            const container = target === 'feed' ? document.getElementById('feed') : document.getElementById('profile-grid');
+            const div = document.createElement('div');
+            if (target === 'feed') div.className = 'post';
+            div.innerHTML = target === 'feed' ? `
+                <div class="post-header"><img src="${post.photo}"><strong>${post.name}</strong></div>
+                <div class="post-img"><img src="${post.imageUrl}" onclick="window.open(this.src)"></div>
+                <div class="actions">
+                    <span class="like-btn ${post.likes?.[currentUser.uid] ? 'liked' : ''}" onclick="toggleLike('${id}')">❤️</span> 💬
+                </div>
+                <div style="padding:0 10px;"><strong>${Object.keys(post.likes || {}).length} إعجاب</strong></div>
+                ${post.caption ? `<div style="padding:0 10px;"><strong>${post.name}:</strong> ${post.caption}</div>` : ''}
+                <div class="comments-section" id="comments-${id}"></div>
+                <div style="padding:10px; display:flex;">
+                    <input type="text" placeholder="أضف تعليق..." onkeypress="if(event.key==='Enter') addComment('${id}', this)">
+                </div>
+            ` : `<img src="${post.imageUrl}">`;
+            if (target === 'feed') container.prepend(div); else container.appendChild(div);
+            loadComments(id);
+        }
+
+        function toggleLike(id) {
+            const ref = db.ref(`posts/${id}/likes/${currentUser.uid}`);
+            ref.once('value').then(snap => snap.exists() ? ref.remove() : ref.set(true));
+        }
+
+        function addComment(id, input) {
+            if (input.value.trim()) {
+                db.ref(`posts/${id}/comments`).push({
+                    uid: currentUser.uid,
+                    name: currentUser.displayName,
+                    text: input.value.trim(),
+                    timestamp: Date.now()
+                });
+                input.value = '';
+            }
+        }
+
+        function loadComments(postId) {
+            db.ref(`posts/${postId}/comments`).on('child_added', snap => {
+                const com = snap.val();
+                const div = document.createElement('div');
+                div.className = 'comment';
+                div.innerHTML = `<img src="${com.photo || currentUser.photoURL}"><strong>${com.name}:</strong> ${com.text}`;
+                document.getElementById(`comments-${postId}`)?.appendChild(div);
+            });
+        }
+
+        function editProfile() {
+            const newBio = prompt('أدخل نبذة جديدة:', document.getElementById('profile-bio').textContent);
+            if (newBio) document.getElementById('profile-bio').textContent = newBio;
+        }
+
+        function toggleTheme() {
+            document.body.classList.toggle('dark');
+            document.body.classList.toggle('light');
+        }
+    </script>
+</body>
+</html>
